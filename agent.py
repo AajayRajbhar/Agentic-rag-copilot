@@ -9,25 +9,10 @@ from langgraph.graph import END, START, StateGraph
 from langgraph.graph.message import add_messages
 from langgraph.prebuilt import ToolNode
 from psycopg_pool import ConnectionPool
-import streamlit as st
 
 from tools import TOOLS
 
 load_dotenv()
-
-try:
-    for key in (
-        "GOOGLE_API_KEY",
-        "GEMINI_API_KEY",
-        "DATABASE_URL",
-        "DATABASE_URL_POOLED",
-        "NEON_DATABASE_URL",
-        "GEMINI_MODEL",
-    ):
-        if key in st.secrets and not os.environ.get(key):
-            os.environ[key] = str(st.secrets[key])
-except Exception:
-    pass
 
 BASE_SYSTEM_PROMPT = """You are an Agentic RAG Research & Analyst Assistant.
 You have access to four tools:
@@ -47,10 +32,7 @@ class AgentState(TypedDict):
     summary: str
 
 
-llm = ChatGoogleGenerativeAI(
-    model=os.getenv("GEMINI_MODEL", "gemini-3.5-flash-lite"),
-    api_key=os.getenv("GOOGLE_API_KEY") or os.getenv("GEMINI_API_KEY"),
-)
+llm = ChatGoogleGenerativeAI(model=os.getenv("GEMINI_MODEL", "gemini-3.5-flash-lite"), temperature=0.2)
 llm_with_tools = llm.bind_tools(TOOLS)
 
 
@@ -134,7 +116,16 @@ def build_graph(database_url: Optional[str] = None):
     pool = ConnectionPool(
         conninfo=db_url,
         max_size=10,
-        kwargs={"autocommit": True},
+        max_idle=120,
+        max_lifetime=300,
+        check=ConnectionPool.check_connection,
+        kwargs={
+            "autocommit": True,
+            "keepalives": 1,
+            "keepalives_idle": 30,
+            "keepalives_interval": 10,
+            "keepalives_count": 5,
+        },
     )
     checkpointer = PostgresSaver(pool)
     checkpointer.setup()
