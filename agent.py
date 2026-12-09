@@ -10,9 +10,11 @@ from langgraph.graph.message import add_messages
 from langgraph.prebuilt import ToolNode
 from psycopg_pool import ConnectionPool
 
+from ingest import sync_streamlit_secrets
 from tools import TOOLS
 
 load_dotenv()
+sync_streamlit_secrets()
 
 BASE_SYSTEM_PROMPT = """You are an Agentic RAG Research & Analyst Assistant.
 You have access to four tools:
@@ -32,7 +34,10 @@ class AgentState(TypedDict):
     summary: str
 
 
-llm = ChatGoogleGenerativeAI(model=os.getenv("GEMINI_MODEL", "gemini-3.5-flash-lite"), temperature=0.2)
+llm = ChatGoogleGenerativeAI(
+    model=os.getenv("GEMINI_MODEL", "gemini-3.5-flash-lite"),
+    api_key=os.getenv("GOOGLE_API_KEY") or os.getenv("GEMINI_API_KEY"),
+)
 llm_with_tools = llm.bind_tools(TOOLS)
 
 

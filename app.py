@@ -4,22 +4,29 @@ import tempfile
 import uuid
 
 from dotenv import load_dotenv
-from langchain_core.messages import AIMessage, HumanMessage
-import psycopg
 import streamlit as st
-
-from agent import _extract_text, build_graph, get_postgres_url
-from ingest import ingest_pdf
 
 load_dotenv()
 
-# Sync Streamlit Cloud secrets to environment variables if present (ignore locally if no secrets.toml)
+# Sync Streamlit Cloud secrets into os.environ before importing agent or ingest (ignore locally if no secrets.toml)
 try:
-    for secret_key in ("DATABASE_URL", "NEON_DATABASE_URL", "GOOGLE_API_KEY"):
-        if secret_key not in os.environ and secret_key in st.secrets:
-            os.environ[secret_key] = str(st.secrets[secret_key])
+    for key in (
+        "GOOGLE_API_KEY",
+        "GEMINI_API_KEY",
+        "DATABASE_URL",
+        "NEON_DATABASE_URL",
+        "GEMINI_MODEL",
+    ):
+        if key not in os.environ and key in st.secrets:
+            os.environ[key] = str(st.secrets[key])
 except Exception:
     pass
+
+from langchain_core.messages import AIMessage, HumanMessage
+import psycopg
+
+from agent import _extract_text, build_graph, get_postgres_url
+from ingest import ingest_pdf
 
 st.set_page_config(
     page_title="Agentic RAG Research & Analyst Assistant",
