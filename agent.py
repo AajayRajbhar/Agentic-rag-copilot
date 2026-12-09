@@ -1,7 +1,6 @@
 import os
 from typing import Annotated, Literal, Optional, TypedDict
 
-from dotenv import load_dotenv
 from langchain_core.messages import BaseMessage, HumanMessage, RemoveMessage, SystemMessage
 from langchain_google_genai import ChatGoogleGenerativeAI
 from langgraph.checkpoint.postgres import PostgresSaver
@@ -10,11 +9,11 @@ from langgraph.graph.message import add_messages
 from langgraph.prebuilt import ToolNode
 from psycopg_pool import ConnectionPool
 
-from ingest import sync_streamlit_secrets
-from tools import TOOLS
+from config import sync_streamlit_secrets
 
-load_dotenv()
 sync_streamlit_secrets()
+
+from tools import TOOLS
 
 BASE_SYSTEM_PROMPT = """You are an Agentic RAG Research & Analyst Assistant.
 You have access to four tools:

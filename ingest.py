@@ -3,7 +3,6 @@ import os
 from pathlib import Path
 from typing import Optional
 
-from dotenv import load_dotenv
 from langchain_core.documents import Document
 from langchain_google_genai import GoogleGenerativeAIEmbeddings
 from langchain_postgres import PGVector
@@ -11,33 +10,14 @@ from langchain_text_splitters import RecursiveCharacterTextSplitter
 import psycopg
 from pypdf import PdfReader
 
+from config import sync_streamlit_secrets
+
+sync_streamlit_secrets()
+
 COLLECTION_NAME = "agentic_rag_docs"
 EMBEDDING_MODEL = "models/gemini-embedding-001"
 CHUNK_SIZE = 800
 CHUNK_OVERLAP = 150
-_SECRET_KEYS = (
-    "GOOGLE_API_KEY",
-    "GEMINI_API_KEY",
-    "DATABASE_URL",
-    "NEON_DATABASE_URL",
-    "GEMINI_MODEL",
-)
-
-
-def sync_streamlit_secrets() -> None:
-    """Sync Streamlit Cloud secrets into os.environ when available (no-op locally)."""
-    try:
-        import streamlit as st
-
-        for key in _SECRET_KEYS:
-            if key not in os.environ and key in st.secrets:
-                os.environ[key] = str(st.secrets[key])
-    except Exception:
-        pass
-
-
-load_dotenv()
-sync_streamlit_secrets()
 
 
 def get_connection_string(connection_string: Optional[str] = None) -> str:

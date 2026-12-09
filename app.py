@@ -3,24 +3,12 @@ from pathlib import Path
 import tempfile
 import uuid
 
-from dotenv import load_dotenv
 import streamlit as st
 
-load_dotenv()
+from config import sync_streamlit_secrets
 
-# Sync Streamlit Cloud secrets into os.environ before importing agent or ingest (ignore locally if no secrets.toml)
-try:
-    for key in (
-        "GOOGLE_API_KEY",
-        "GEMINI_API_KEY",
-        "DATABASE_URL",
-        "NEON_DATABASE_URL",
-        "GEMINI_MODEL",
-    ):
-        if key not in os.environ and key in st.secrets:
-            os.environ[key] = str(st.secrets[key])
-except Exception:
-    pass
+# Sync .env and Streamlit Cloud secrets into os.environ before importing agent or ingest
+sync_streamlit_secrets()
 
 from langchain_core.messages import AIMessage, HumanMessage
 import psycopg
