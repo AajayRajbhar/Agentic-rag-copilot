@@ -1,7 +1,7 @@
+from functools import lru_cache
 import os
 from typing import Annotated, Literal, Optional, TypedDict
 
-from dotenv import load_dotenv
 from langchain_core.messages import BaseMessage, HumanMessage, RemoveMessage, SystemMessage
 from langchain_google_genai import ChatGoogleGenerativeAI
 from langgraph.checkpoint.postgres import PostgresSaver
@@ -10,9 +10,10 @@ from langgraph.graph.message import add_messages
 from langgraph.prebuilt import ToolNode
 from psycopg_pool import ConnectionPool
 
+from config import list_secret_keys, sync_streamlit_secrets
 from tools import TOOLS
 
-load_dotenv()
+sync_streamlit_secrets()
 
 BASE_SYSTEM_PROMPT = """You are an Agentic RAG Research & Analyst Assistant.
 You have access to four tools:
@@ -32,8 +33,34 @@ class AgentState(TypedDict):
     summary: str
 
 
-llm = ChatGoogleGenerativeAI(model=os.getenv("GEMINI_MODEL", "gemini-3.5-flash-lite"), temperature=0.2)
-llm_with_tools = llm.bind_tools(TOOLS)
+@lru_cache(maxsize=1)
+def get_llm() -> ChatGoogleGenerativeAI:
+    """Lazily initialize ChatGoogleGenerativeAI after syncing .env and Streamlit secrets."""
+    sync_streamlit_secrets()
+    api_key = (os.getenv("GOOGLE_API_KEY") or os.getenv("GEMINI_API_KEY") or "").strip()
+    if not api_key:
+        secret_keys = list_secret_keys()
+        raise RuntimeError(
+            "Missing GOOGLE_API_KEY or GEMINI_API_KEY. Set it in .env locally or in "
+            "Streamlit Cloud Secrets (Manage app -> Settings -> Secrets). "
+            f"Top-level keys found in st.secrets: {secret_keys}."
+        )
+    model = (os.getenv("GEMINI_MODEL") or "gemini-3.5-flash-lite").strip()
+    return ChatGoogleGenerativeAI(model=model, api_key=api_key)
+
+
+@lru_cache(maxsize=1)
+def get_llm_with_tools():
+    """Return the tool-bound Gemini chat model."""
+    return get_llm().bind_tools(TOOLS)
+
+
+def __getattr__(name: str):
+    if name == "llm":
+        return get_llm()
+    if name == "llm_with_tools":
+        return get_llm_with_tools()
+    raise AttributeError(f"module {__name__!r} has no attribute {name!r}")
 
 
 def _extract_text(content: object) -> str:
@@ -59,7 +86,7 @@ def agent_node(state: AgentState) -> dict:
         system_prompt += f"\n\nSummary of earlier conversation:\n{summary}"
 
     messages = [SystemMessage(content=system_prompt)] + state["messages"]
-    response = llm_with_tools.invoke(messages)
+    response = get_llm_with_tools().invoke(messages)
     return {"messages": [response]}
 
 
@@ -79,7 +106,7 @@ def summarize_node(state: AgentState) -> dict:
         )
 
     messages_to_summarize = state["messages"][:-2]
-    response = llm.invoke(messages_to_summarize + [HumanMessage(content=prompt)])
+    response = get_llm().invoke(messages_to_summarize + [HumanMessage(content=prompt)])
     new_summary = _extract_text(response.content)
 
     delete_messages = [
@@ -100,9 +127,19 @@ def route_after_agent(state: AgentState) -> Literal["tools", "summarize", "__end
 
 def get_postgres_url(database_url: Optional[str] = None) -> str:
     """Resolve and normalize DATABASE_URL for psycopg_pool.ConnectionPool."""
-    conn_str = database_url or os.getenv("DATABASE_URL") or os.getenv("NEON_DATABASE_URL")
+    sync_streamlit_secrets()
+    conn_str = (
+        database_url
+        or os.getenv("DATABASE_URL")
+        or os.getenv("DATABASE_URL_POOLED")
+        or os.getenv("NEON_DATABASE_URL")
+    )
     if not conn_str:
-        raise ValueError("DATABASE_URL must be set in the environment.")
+        secret_keys = list_secret_keys()
+        raise ValueError(
+            "DATABASE_URL (or DATABASE_URL_POOLED / NEON_DATABASE_URL) must be set. "
+            f"Top-level keys found in st.secrets: {secret_keys}."
+        )
     if conn_str.startswith("postgresql+psycopg://"):
         conn_str = conn_str.replace("postgresql+psycopg://", "postgresql://", 1)
     elif conn_str.startswith("postgres://"):
@@ -112,6 +149,7 @@ def get_postgres_url(database_url: Optional[str] = None) -> str:
 
 def build_graph(database_url: Optional[str] = None):
     """Build and compile the LangGraph StateGraph with PostgresSaver checkpointer."""
+    get_llm()
     db_url = get_postgres_url(database_url)
     pool = ConnectionPool(
         conninfo=db_url,
