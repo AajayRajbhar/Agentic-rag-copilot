@@ -1,6 +1,7 @@
 import os
 from typing import Annotated, Literal, Optional, TypedDict
 
+from dotenv import load_dotenv
 from langchain_core.messages import BaseMessage, HumanMessage, RemoveMessage, SystemMessage
 from langchain_google_genai import ChatGoogleGenerativeAI
 from langgraph.checkpoint.postgres import PostgresSaver
@@ -8,12 +9,25 @@ from langgraph.graph import END, START, StateGraph
 from langgraph.graph.message import add_messages
 from langgraph.prebuilt import ToolNode
 from psycopg_pool import ConnectionPool
-
-from config import sync_streamlit_secrets
-
-sync_streamlit_secrets()
+import streamlit as st
 
 from tools import TOOLS
+
+load_dotenv()
+
+try:
+    for key in (
+        "GOOGLE_API_KEY",
+        "GEMINI_API_KEY",
+        "DATABASE_URL",
+        "DATABASE_URL_POOLED",
+        "NEON_DATABASE_URL",
+        "GEMINI_MODEL",
+    ):
+        if key in st.secrets and not os.environ.get(key):
+            os.environ[key] = str(st.secrets[key])
+except Exception:
+    pass
 
 BASE_SYSTEM_PROMPT = """You are an Agentic RAG Research & Analyst Assistant.
 You have access to four tools:
